@@ -1,0 +1,61 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Регистратура</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f5;color:#183852;font:16px Arial}header{background:#12354a;color:white;padding:18px 5%;font-size:21px;font-weight:bold}header span{color:#77dfc6}main{max-width:980px;margin:26px auto;padding:0 20px}button,input,select{font:inherit;border:1px solid #bacdd0;background:white;color:inherit;padding:10px 13px;border-radius:7px}button{cursor:pointer;color:#006962;font-weight:bold}button:hover,.primary{background:#00776a;color:white}.exit{float:right;color:white;background:none;font-size:14px;padding:4px 12px}.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}section,dialog{background:white;border:0;border-radius:14px;padding:22px}dialog,.login{width:min(410px,93%);color:inherit;padding:32px}.login{margin:9vh auto}dialog::backdrop{background:#082c43a8}label{display:block;color:#486575;margin:14px 0 6px;font-size:15px}form input,form select{width:100%;margin:7px 0 3px}h1{font-size:27px;margin:0 0 18px}h2{margin:0 0 16px}p{line-height:1.45}small{font-size:15px;color:#577080}.row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-height:63px;border-top:1px solid #e3eded;padding:8px 0}.row b{width:56px}.row span{flex:1;min-width:190px}.row button{font-size:14px;padding:8px 11px}.free{color:#00776a}.bad{color:#ae3d3d}#summary{margin:19px 0}.login button{width:100%}form .line,form .primary{margin-top:16px}form .line .primary{margin:0}strong{color:#00685e}
+</style>
+<header><span>✚</span>　Регистратура <button class="exit" id="exit" hidden>Выйти</button></header>
+<main id="root"></main><dialog id="dlg"></dialog>
+<script>
+const $=id=>document.getElementById(id),root=$('root'),dlg=$('dlg')
+let state
+async function api(action,data={}){
+ const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...data})})
+ const result=await response.json()
+ if(response.status===401&&action!=='login'){login();throw Error(result.error)}
+ if(result.error)throw Error(result.error)
+ return result
+}
+function login(){
+ dlg.close();dlg.innerHTML='';state=null;$('exit').hidden=true
+ root.innerHTML='<section class="login"><small>Медицинский центр</small><h2 style="margin-top:12px">Вход для сотрудников</h2><form id="auth"><label>Логин<input required id="user"></label><label>Пароль<input required type="password" id="pass"></label><div class="bad" id="err"></div><button class="primary">Войти</button></form></section>'
+ $('auth').onsubmit=async e=>{e.preventDefault();try{draw(await api('login',{login:$('user').value,pass:$('pass').value}))}catch(e){$('err').textContent=e.message}}
+}
+$('exit').onclick=async()=>{await api('logout');login()}
+async function refresh(){try{draw(await api('list',{doctor:+$('doctor').value,day:$('day').value}))}catch(e){alert(e.message)}}
+function draw(s){
+ state=s;dlg.close();dlg.innerHTML='';$('exit').hidden=false
+ const {reg,d,day,doctors,rows}=s,used=rows.filter(r=>r.visit).length
+ const sum=k=>rows.reduce((n,r)=>n+r[k],0)
+ root.innerHTML='<h1>'+(reg?'Расписание врачей':'Мои приёмы')+'</h1><div class="line"><select id="doctor">'+doctors.map(v=>'<option value="'+v.id+'" '+(v.id===d?'selected':'')+'>'+v.specialty+' · '+v.name+'</option>').join('')+'</select><input id="day" type="date" value="'+day+'"><button id="refresh">Обновить</button></div><div id="summary">Кабинет '+doctors.find(v=>v.id===d).room+'　 <strong>Занято '+used+' из 6 ('+Math.round(used/6*100)+'%)</strong>　 Свободно '+(6-used)+'　 Переносы '+sum('moves')+'　 Отмены '+sum('cancels')+'</div><section id="rows"></section>'
+ $('doctor').onchange=$('day').onchange=$('refresh').onclick=refresh
+ for(const r of rows){
+  const el=document.createElement('div');el.className='row'
+  el.innerHTML='<b>'+r.time+'</b><span>'+(r.visit?r.name+(reg?'<br><small>'+r.phone+'</small>':''):'<strong>Свободно</strong>')+'</span>'
+  if(reg)for(const [action,title] of r.visit?[['move','Перенести'],['cancel','Отменить']]:[['add','Записать']]){
+   const btn=document.createElement('button');btn.textContent=title;btn.onclick=()=>edit(r,action,title);if(action==='cancel')btn.className='bad';el.append(btn)
+  }
+  $('rows').append(el)
+ }
+}
+function edit(r,a,title){
+ const {d,day}=state
+ dlg.innerHTML='<h2>'+title+' '+(a==='add'?'пациента':'запись')+'</h2><small>'+day.split('-').reverse().join('.')+' · '+r.time+'</small><form id="edit">'+(a==='add'?'<label>ФИО пациента<input id="patient" required maxlength="100"></label><label>Телефон, 10–11 цифр<input id="phone" required type="tel"></label>':'<p>'+r.name+'</p>'+(a==='move'?'<label>Новая дата<input type="date" id="date" value="'+day+'" required></label><label>Свободное время<select id="target" required></select></label>':'Время снова станет свободным.'))+'<div class="bad" id="msg"></div><div class="line"><button class="primary">'+(a==='add'?'Сохранить':title)+'</button><button type="button" id="back">Назад</button></div></form>'
+ $('back').onclick=()=>dlg.close()
+ if(a==='move'){
+  async function times(){
+   const date=$('date').value;$('target').innerHTML=''
+   try{const t=await api('list',{doctor:d,day:date})
+   if($('date')?.value===date)$('target').innerHTML=t.rows.filter(x=>!x.visit).map(x=>'<option value="'+x.id+'">'+x.time+'</option>').join('')||'<option value="">Нет мест</option>'}catch(e){alert(e.message)}
+  }
+  $('date').onchange=times;times()
+ }
+ $('edit').onsubmit=async e=>{
+  e.preventDefault()
+  try{const date=$('date')?.value
+  const result=await api(a,{doctor:d,day,slot:r.id,visit:r.visit,name:$('patient')?.value.trim(),phone:$('phone')?.value.trim(),target:+$('target')?.value})
+  draw(a==='move'?await api('list',{doctor:d,day:date}):result)
+  }catch(e){if($('msg'))$('msg').textContent=e.message}
+ }
+ dlg.showModal()
+}
+api('list').then(draw).catch(login)
+</script></html>
