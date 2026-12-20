@@ -54,7 +54,7 @@ function handle(b,token,res){
   check(old,'Время не найдено')
   if(b.action==='add'){
    check(!old.visit,'Время уже занято',409)
-   check(typeof b.name==='string'&&b.name.length<=100&&/^[А-Яа-яЁёA-Za-z-]+( [А-Яа-яЁёA-Za-z-]+){1,3}$/.test(b.name),'Укажите фамилию и имя')
+   check(typeof b.name==='string'&&b.name.length<=100&&/^[А-Яа-яЁёA-Za-z]+(?:-[А-Яа-яЁёA-Za-z]+)*( [А-Яа-яЁёA-Za-z]+(?:-[А-Яа-яЁёA-Za-z]+)*){1,3}$/.test(b.name),'Укажите фамилию и имя')
    check(typeof b.phone==='string'&&/^\d{10,11}$/.test(b.phone),'Введите 10 или 11 цифр')
    q('INSERT INTO visits(slot,name,phone) VALUES(?,?,?)').run(old.id,b.name,b.phone)
   }else{
@@ -91,3 +91,4 @@ require('node:http').createServer(async(req,res)=>{
   res.end(JSON.stringify({error:e.msg||'Проверьте данные'}))
  }
 }).listen(Number(process.env.PORT||3080),'127.0.0.1',function(){console.log('http://127.0.0.1:'+this.address().port)})
+
